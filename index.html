@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Слайд-шоу</title>
+<!-- Черный фон для строки состояния в мобильных браузерах -->
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<style>
+  *{margin:0;padding:0;}
+  html, body{
+    background:#000;
+    overflow:hidden;
+    text-align:center;
+    width:100%;
+    height:100%;
+  }
+  /* При полноэкранном режиме убираем всё лишнее */
+  html:-webkit-full-screen,
+  html:-moz-full-screen,
+  html:fullscreen,
+  html:-ms-fullscreen{
+    background:#000 !important;
+  }
+  #slide{
+    max-width:100%;max-height:100%;
+    width:auto;height:auto;
+    position:absolute;top:50%;left:50%;
+    transform:translate(-50%,-50%);
+    -ms-transform:translate(-50%,-50%);
+    display:block;
+    background:#000; /* На случай если картинка не загрузилась */
+  }
+  #status{
+    position:absolute;bottom:15px;right:15px;
+    color:rgba(255,255,255,0.8);
+    font:12px sans-serif;
+    background:rgba(0,0,0,0.5);
+    padding:4px 10px;
+    border-radius:12px;
+    z-index:10;
+    transition: opacity 0.3s;
+    -webkit-transition: opacity 0.3s;
+  }
+  #fs-btn{
+    position:absolute;top:15px;right:15px;
+    width:44px;height:44px;
+    background:rgba(0,0,0,0.5);
+    border:2px solid rgba(255,255,255,0.5);
+    border-radius:10px;
+    color:#fff;
+    font-size:26px;
+    line-height:40px;
+    text-align:center;
+    cursor:pointer;
+    z-index:20;
+    opacity:0;
+    transition: opacity 0.3s;
+    -webkit-transition: opacity 0.3s;
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #fs-btn.show{
+    opacity:1;
+  }
+  /* Для очень старых браузеров - дополнительный фон */
+  #bg{
+    position:fixed;top:0;left:0;width:100%;height:100%;
+    background:#000;z-index:-1;
+  }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<img id="slide" src="" alt="">
+<div id="status"></div>
+<div id="fs-btn" title="Полный экран">⛶</div>
+
+<script>
+var LIST_URL = "/api/list.txt";
+var INTERVAL = 5000;
+
+var list = [];
+var shuffledList = [];
+var current = 0;
+var timer = null;
+var img = document.getElementById("slide");
+var status = document.getElementById("status");
+var fsBtn = document.getElementById("fs-btn");
+var preload = new Image();
+var isFullscreen = false;
+var needFirstTouch = true;
+
+// Перемешивание массива
+function shuffle(arr) {
+  var a = arr.slice();
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var temp = a[i];
+    a[i] = a[j];
+    a[j] = temp;
+  }
+  return a;
+}
+
+function loadList(){
+  var x = new XMLHttpRequest();
+  x.open("GET", LIST_URL, true);
+  x.onreadystatechange = function(){
+    if(x.readyState==4 && x.status==200){
+      var lines = x.responseText.split("\n");
+      for(var i=0;i<lines.length;i++){
+        var line = lines[i].replace(/^\s+|\s+$/g,'');
+        if(line.length>0) list.push(line);
+      }
+      if(list.length>0){
+        shuffledList = shuffle(list);
+        current = 0;
+        show(current);
+        startTimer();
+      } else {
+        status.innerHTML = "Нет фото";
+      }
+    }
+  };
+  x.send(null);
+}
+
+function show(i){
+  if(i<0) i=shuffledList.length-1;
+  if(i>=shuffledList.length) i=0;
+  current = i;
+  status.innerHTML = "Загрузка...";
+  img.src = shuffledList[i];
+  img.onload = function(){
+    status.innerHTML = (current+1) + "/" + shuffledList.length;
+  };
+  img.onerror = function(){
+    status.innerHTML = "Ошибка";
+  };
+  preloadNext();
+}
+
+function preloadNext(){
+  var nextIndex = current + 1;
+  if(nextIndex >= shuffledList.length) nextIndex = 0;
+  if(shuffledList.length > 1) preload.src = shuffledList[nextIndex];
+}
+
+function next(){ show(current+1); resetTimer(); }
+function prev(){ show(current-1); resetTimer(); }
+
+// Перемешать заново (можно вызвать из консоли браузера)
+function reshuffle(){
+  shuffledList = shuffle(list);
+  current = 0;
+  show(current);
+  resetTimer();
+}
+
+function startTimer(){
+  stopTimer();
+  if(shuffledList.length>1) timer = setInterval(next, INTERVAL);
+}
+function stopTimer(){ if(timer){ clearInterval(timer); timer=null; } }
+function resetTimer(){ stopTimer(); startTimer(); }
+
+img.onmouseover = stopTimer;
+img.onmouseout = startTimer;
+
+// ========== ПОЛНОЭКРАННЫЙ РЕЖИМ ==========
+
+fsBtn.onclick = function(e){
+  e.stopPropagation();
+  e.preventDefault();
+  toggleFullscreen();
+};
+
+function toggleFullscreen(){
+  if(!isFullscreen){
+    requestFullscreen();
+  } else {
+    exitFullscreen();
+  }
+}
+
+function requestFullscreen(){
+  var el = document.documentElement;
+  
+  if(el.requestFullscreen){
+    el.requestFullscreen({navigationUI: "hide"});
+  } else if(el.webkitRequestFullscreen){
+    el.webkitRequestFullscreen();
+  } else if(el.mozRequestFullScreen){
+    el.mozRequestFullScreen();
+  } else if(el.msRequestFullscreen){
+    el.msRequestFullscreen();
+  } else {
+    window.open(window.location.href, '_blank', 
+      'fullscreen=yes,toolbar=no,location=no,status=no,menubar=no');
+    isFullscreen = true;
+    updateFsButton();
+    return;
+  }
+  
+  isFullscreen = true;
+  updateFsButton();
+  document.body.style.backgroundColor = "#000";
+  document.documentElement.style.backgroundColor = "#000";
+  needFirstTouch = true;
+}
+
+function exitFullscreen(){
+  if(document.exitFullscreen){
+    document.exitFullscreen();
+  } else if(document.webkitExitFullscreen){
+    document.webkitExitFullscreen();
+  } else if(document.mozCancelFullScreen){
+    document.mozCancelFullScreen();
+  } else if(document.msExitFullscreen){
+    document.msExitFullscreen();
+  }
+  
+  isFullscreen = false;
+  updateFsButton();
+  document.body.style.backgroundColor = "#000";
+  document.documentElement.style.backgroundColor = "#000";
+}
+
+function updateFsButton(){
+  fsBtn.innerHTML = isFullscreen ? '✕' : '⛶';
+}
+
+var fullscreenEvents = [
+  'fullscreenchange',
+  'webkitfullscreenchange',
+  'mozfullscreenchange',
+  'MSFullscreenChange'
+];
+
+for(var i = 0; i < fullscreenEvents.length; i++){
+  document.addEventListener(fullscreenEvents[i], onFullscreenChange);
+}
+
+function onFullscreenChange(){
+  var fsElement = document.fullscreenElement || 
+                  document.webkitFullscreenElement || 
+                  document.mozFullScreenElement ||
+                  document.msFullscreenElement;
+  
+  if(!fsElement){
+    isFullscreen = false;
+    updateFsButton();
+    document.body.style.backgroundColor = "#000";
+    document.documentElement.style.backgroundColor = "#000";
+  } else {
+    isFullscreen = true;
+    updateFsButton();
+    document.body.style.backgroundColor = "#000";
+    document.documentElement.style.backgroundColor = "#000";
+    
+    if(navigator.userAgent.indexOf('Android') > -1){
+      setTimeout(function(){
+        requestImmersiveMode();
+      }, 500);
+    }
+  }
+}
+
+function requestImmersiveMode(){
+  document.body.style.position = 'fixed';
+  document.body.style.top = '0';
+  document.body.style.left = '0';
+  document.body.style.width = '100%';
+  document.body.style.height = '100%';
+}
+
+// ========== ПОКАЗ/СКРЫТИЕ КНОПКИ ==========
+
+var controlsVisible = true;
+
+document.onclick = function(e){
+  var target = e.target || e.srcElement;
+  if(target === fsBtn) return;
+  toggleControls();
+};
+
+document.ontouchstart = function(e){
+  var target = e.target || e.srcElement;
+  if(target === fsBtn) return;
+  
+  if(isFullscreen && needFirstTouch && /Android/.test(navigator.userAgent)){
+    needFirstTouch = false;
+    return;
+  }
+  
+  toggleControls();
+};
+
+function toggleControls(){
+  if(controlsVisible){
+    hideControls();
+  } else {
+    showControls();
+  }
+}
+
+function showControls(){
+  fsBtn.className = "show";
+  status.style.opacity = "1";
+  controlsVisible = true;
+}
+
+function hideControls(){
+  fsBtn.className = "";
+  status.style.opacity = "0";
+  controlsVisible = false;
+}
+
+setTimeout(hideControls, 3000);
+controlsVisible = true;
+
+// ========== КЛАВИШИ ==========
+
+document.onkeydown = function(e){
+  e = e || window.event;
+  if(e.keyCode==37) prev();
+  else if(e.keyCode==39) next();
+  else if(e.keyCode==70 || e.keyCode==122) toggleFullscreen();
+  else if(e.keyCode==27 && isFullscreen) exitFullscreen();
+};
+
+// ========== СТАРТ ==========
+
+window.onload = function(){
+  document.body.style.backgroundColor = "#000";
+  document.documentElement.style.backgroundColor = "#000";
+  loadList();
+};
+
+if(document.readyState === "complete"){
+  document.body.style.backgroundColor = "#000";
+  document.documentElement.style.backgroundColor = "#000";
+  loadList();
+}
+</script>
+</body>
+</html>
