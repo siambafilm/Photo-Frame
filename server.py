@@ -11,7 +11,7 @@ import mimetypes
 from PIL import Image, ImageOps
 
 # ============ НАСТРОЙКИ ============
-PORT = 8082
+PORT = 8080
 SERVE_DIR = "."                # Папка с index.html
 
 # СПИСОК ПАПОК С ФОТО (можно указать сколько угодно)
